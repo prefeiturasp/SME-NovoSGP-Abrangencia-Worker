@@ -68,6 +68,8 @@ public class RepositorioTurma : RepositorioBase<Turma>, IRepositorioTurma
 
                 var novos = iteracao
                     .Where(x => !x.Extinta && !idsArmazenados.Contains(x.CodigoTurma))
+                    .GroupBy(x => x.CodigoTurma)
+                    .Select(g => g.First())
                     .ToList();
 
                 foreach (var item in novos)
@@ -75,7 +77,8 @@ public class RepositorioTurma : RepositorioBase<Turma>, IRepositorioTurma
                     item.DataAtualizacao = DateTime.Today;
                     item.Ue = ues.First(x => x.CodigoUe == item.Ue.CodigoUe);
                     item.UeId = item.Ue.Id;
-                    item.Id = await SalvarAsync(item);
+                    item.Id = await conn.ExecuteScalarAsync<long?>(QueryInserirTurmaSincronizacao, item)
+                              ?? await conn.ExecuteScalarAsync<long>(QueryObterIdTurmaPorCodigo, new { item.CodigoTurma });
                     resultado.Add(item);
                 }
 
@@ -366,6 +369,23 @@ public class RepositorioTurma : RepositorioBase<Turma>, IRepositorioTurma
                     from
                         public.turma
                     where turma_id in (#ids);";
+
+    private const string QueryInserirTurmaSincronizacao = @"
+                    insert into public.turma
+                        (ano, ano_letivo, turma_id, tipo_turma, data_atualizacao, modalidade_codigo, nome, qt_duracao_aula, semestre,
+                         tipo_turno, serie_ensino, ue_id, nome_filtro, historica, ensino_especial, data_inicio, dt_fim_eol, etapa_eja)
+                    values
+                        (@Ano, @AnoLetivo, @CodigoTurma, @TipoTurma, @DataAtualizacao, @ModalidadeCodigo, @Nome, @QuantidadeDuracaoAula, @Semestre,
+                         @TipoTurno, @SerieEnsino, @UeId, @NomeFiltro, @Historica, @EnsinoEspecial, @DataInicio, @DataFim, @EtapaEJA)
+                    on conflict do nothing
+                    returning id;";
+
+    private const string QueryObterIdTurmaPorCodigo = @"
+                    select id
+                    from public.turma
+                    where turma_id = @CodigoTurma
+                    order by id
+                    limit 1;";
 
     private const string QueryIdsTurmasForaListaCodigos = "select id from public.turma where turma_id in (#turmaId)";
 
